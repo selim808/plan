@@ -8,9 +8,10 @@ A personal Android app for planning your day around when you wake up, with strat
 - **Available / planned / done funnel** and a planned-vs-done chart for each bucket in every view.
 - **Weekly review:** completion per day, slipped tasks, and reflection notes.
 - **Light, Reading (beige) and Dark themes.**
+- **Notifications:** task starting, task check-in (Done / Not yet buttons), and the Saturday weekly review. Each can be turned off in Buckets → Notifications, or per task with "Remind me".
 
 ## Your data
-Stored only on the phone, in one file in the app's private storage (`files/data.json`). The app has **no internet permission**.
+Stored only on the phone, in one file in the app's private storage (`files/data.json`). The app has **no internet permission**; reminders are scheduled on the phone with Android alarms.
 Android Auto Backup copies it to your Google account. **Buckets → Export backup** saves an extra copy as a file.
 
 ## Install
@@ -26,4 +27,5 @@ Release signing reads `keystore.properties` (not in git). Keep the same key for 
 
 ## Code
 - `app/src/main/assets/index.html`: the whole UI and logic.
-- `app/src/main/java/com/personal/daytracker/MainActivity.java`: Android shell, file storage, backup export/import, back button, system bar colours.
+- `MainActivity.java`: Android shell, backup export/import, back button, system bar colours.
+- `Store.java`: the data file. `Scheduler.java` + `AlarmReceiver`/`ActionReceiver`/`BootReceiver`: reminders (one alarm at a time, re-set after reboot, update and clock changes).

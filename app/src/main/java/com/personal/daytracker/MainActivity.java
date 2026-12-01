@@ -1,11 +1,16 @@
 package com.personal.daytracker;
 
+import android.Manifest;
 import android.app.Activity;
+import android.app.NotificationManager;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.graphics.Color;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.provider.Settings;
 import android.view.View;
 import android.view.Window;
 import android.webkit.JavascriptInterface;
@@ -16,31 +21,41 @@ import android.webkit.WebViewClient;
 
 import org.json.JSONObject;
 
-import java.io.ByteArrayOutputStream;
-import java.io.File;
-import java.io.FileInputStream;
-import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.lang.ref.WeakReference;
 import java.nio.charset.StandardCharsets;
 
 /**
  * Hosts the tracker UI (assets/index.html) in a WebView.
- * All data is one JSON file in the app's private storage (files/data.json),
+ * All data is one JSON file in the app's private storage (see Store),
  * which Android Auto Backup copies to the user's Google account.
  */
 public class MainActivity extends Activity {
     private static final int REQ_EXPORT = 1;
     private static final int REQ_IMPORT = 2;
+    private static final int REQ_NOTIF = 3;
     private static final int MAX_IMPORT_BYTES = 20 * 1024 * 1024;
+
+    private static WeakReference<MainActivity> current = new WeakReference<>(null);
 
     private WebView web;
     private String pendingExport;
-    private final Object fileLock = new Object();
+    private boolean pageReady;
+    private Intent pendingOpen;
+
+    /** Called when a notification button changed the data file, so the open screen reloads it. */
+    static void dataChanged() {
+        MainActivity a = current.get();
+        if (a != null) a.runOnUiThread(() -> a.callJs("reloadData", ""));
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        current = new WeakReference<>(this);
+        Scheduler.channels(this);
+
         web = new WebView(this);
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
@@ -54,13 +69,52 @@ public class MainActivity extends Activity {
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 return true; // the app never navigates away from its own page
             }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                pageReady = true;
+                if (pendingOpen != null) {
+                    openFrom(pendingOpen);
+                    pendingOpen = null;
+                }
+            }
         });
         setContentView(web);
         web.loadUrl("file:///android_asset/index.html");
+        pendingOpen = getIntent();
+
+        if (Build.VERSION.SDK_INT >= 33
+                && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTIF);
+        }
     }
 
-    private File dataFile() {
-        return new File(getFilesDir(), "data.json");
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if (pageReady) openFrom(intent);
+        else pendingOpen = intent;
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        current = new WeakReference<>(this);
+        if (pageReady) callJs("reloadData", "");
+        Scheduler.reschedule(this, System.currentTimeMillis());
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        if (requestCode == REQ_NOTIF && pageReady) callJs("render", "");
+    }
+
+    /** A tapped notification says which screen to show. */
+    private void openFrom(Intent i) {
+        if (i == null || i.getStringExtra("tab") == null) return;
+        callJs("openTab", JSONObject.quote(i.getStringExtra("tab")) + "," + JSONObject.quote(String.valueOf(i.getStringExtra("date"))));
+        i.removeExtra("tab");
     }
 
     private void applyBars(String mode) {
@@ -88,29 +142,13 @@ public class MainActivity extends Activity {
     private class Bridge {
         @JavascriptInterface
         public String load() {
-            synchronized (fileLock) {
-                File f = dataFile();
-                if (!f.exists()) return "";
-                try (InputStream in = new FileInputStream(f)) {
-                    return readAll(in, Integer.MAX_VALUE);
-                } catch (Exception e) {
-                    return "";
-                }
-            }
+            return Store.read(MainActivity.this);
         }
 
         @JavascriptInterface
         public void save(String json) {
-            synchronized (fileLock) {
-                File tmp = new File(getFilesDir(), "data.json.tmp");
-                try (OutputStream out = new FileOutputStream(tmp)) {
-                    out.write(json.getBytes(StandardCharsets.UTF_8));
-                    out.flush();
-                } catch (Exception e) {
-                    return;
-                }
-                //noinspection ResultOfMethodCallIgnored
-                tmp.renameTo(dataFile()); // atomic replace, so a crash never leaves half a file
+            if (Store.write(MainActivity.this, json)) {
+                Scheduler.reschedule(MainActivity.this, System.currentTimeMillis());
             }
         }
 
@@ -154,6 +192,23 @@ public class MainActivity extends Activity {
             int m = getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
             return m == Configuration.UI_MODE_NIGHT_YES;
         }
+
+        @JavascriptInterface
+        public boolean notifAllowed() {
+            return getSystemService(NotificationManager.class).areNotificationsEnabled();
+        }
+
+        @JavascriptInterface
+        public void openNotifSettings() {
+            runOnUiThread(() -> {
+                Intent i = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                        .putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName());
+                try {
+                    startActivity(i);
+                } catch (Exception ignored) {
+                }
+            });
+        }
     }
 
     @Override
@@ -173,24 +228,12 @@ public class MainActivity extends Activity {
             callJs("onExported", ok ? "true" : "false");
         } else if (requestCode == REQ_IMPORT && uri != null) {
             try (InputStream in = getContentResolver().openInputStream(uri)) {
-                String text = readAll(in, MAX_IMPORT_BYTES);
+                String text = Store.readAll(in, MAX_IMPORT_BYTES);
                 callJs("onImport", JSONObject.quote(text));
             } catch (Exception e) {
                 callJs("onImport", "''");
             }
         }
-    }
-
-    private static String readAll(InputStream in, int max) throws Exception {
-        ByteArrayOutputStream bo = new ByteArrayOutputStream();
-        byte[] buf = new byte[8192];
-        int n, total = 0;
-        while ((n = in.read(buf)) > 0) {
-            total += n;
-            if (total > max) throw new Exception("too large");
-            bo.write(buf, 0, n);
-        }
-        return bo.toString("UTF-8");
     }
 
     @Override

@@ -120,6 +120,10 @@ main{flex:1;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;t
 .sr{background:color-mix(in srgb,var(--c) 30%,var(--app))}
 .lk{display:flex;gap:14px;font-size:12px;color:var(--mute);margin-top:8px}
 .lk span::before{content:'';display:inline-block;width:14px;height:8px;border-radius:99px;margin-right:5px;vertical-align:middle;background:var(--k)}
+.nt{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--line);cursor:pointer}
+.nt input{width:22px;height:22px;accent-color:var(--acc);flex:none;margin-top:1px}
+.nt b{display:block;font-weight:600}
+.nt small{font-size:13px;color:var(--mute)}
 .bk{display:flex;flex-wrap:wrap;gap:8px}
 .red{color:var(--miss)}
 .err{color:var(--miss);font-size:14px;font-weight:600;margin:0 0 8px}
@@ -286,7 +290,7 @@ let rs=11;const rnd=()=>(rs=rs*16807%2147483647)/2147483647;
 const KEY='strategic-tracker-v2';
 
 function seed(sample){
-  const s={buckets:BK.map(([id,n,c])=>({id,n,c})),goals:[],tasks:[],wake:{},defWake:330,notes:{}};
+  const s={buckets:BK.map(([id,n,c])=>({id,n,c})),goals:[],tasks:[],wake:{},defWake:330,notes:{},notif:{start:true,check:true,weekly:true}};
   const G=(id,t,lvl,b,parent,x)=>s.goals.push(Object.assign({id,t,lvl,b,parent},x||{}));
   if(!sample)return s;
   G('s7','Pray every prayer on time','s','islam','');G('t7','Fajr in the masjid 5 days a week','t','islam','s7');G('o8','Prayers on time and adhkar','o','islam','t7');
@@ -324,8 +328,8 @@ function clean(d){
   const col=v=>/^#[0-9a-f]{3,8}$/i.test(v)?v:'#64748b',day=v=>/^\d{4}-\d{2}-\d{2}$/.test(v)?v:null;
   const o={buckets:d.buckets.map(b=>({id:id(b.id),n:txt(b.n),c:col(b.c)})).filter(b=>b.id),
     goals:d.goals.map(g=>{const x={id:id(g.id),t:txt(g.t),lvl:['s','t','o'].includes(g.lvl)?g.lvl:'o',b:id(g.b),parent:id(g.parent)};if(g.tgt){x.tgt=num(g.tgt,0,1e6);x.cur=num(g.cur,0,1e6)}return x}).filter(g=>g.id),
-    tasks:d.tasks.map(t=>({id:id(t.id),t:txt(t.t),b:id(t.b),date:day(t.date),off:num(t.off,0,930),dur:num(t.dur,30,960),p:num(t.p,0,100),g:id(t.g)})).filter(t=>t.id&&t.date),
-    wake:{},defWake:num(d.defWake??330,0,1439),notes:{}};
+    tasks:d.tasks.map(t=>({id:id(t.id),t:txt(t.t),b:id(t.b),date:day(t.date),off:num(t.off,0,930),dur:num(t.dur,30,960),p:num(t.p,0,100),g:id(t.g),m:!!t.m})).filter(t=>t.id&&t.date),
+    wake:{},defWake:num(d.defWake??330,0,1439),notes:{},notif:{start:d.notif?.start!==false,check:d.notif?.check!==false,weekly:d.notif?.weekly!==false}};
   Object.entries(d.wake||{}).forEach(([k,v])=>{if(day(k))o.wake[k]=num(v,0,1439)});
   Object.entries(d.notes||{}).forEach(([k,v])=>{o.notes[String(k).slice(0,20)]=String(v).slice(0,5000)});
   return o;
@@ -435,7 +439,7 @@ function vGoals(){
 function vBuckets(){
   const s0=sunOf(ui.cur),s1=add(s0,6),st=bstats(s0,s1),tot=Object.values(st).reduce((a,x)=>a+x.pl,0)||1,dn=Object.values(st).reduce((a,x)=>a+x.dn,0);
   const parts=S.buckets.filter(b=>st[b.id].pl>0);
-  return `<div class="sec"><h2>Where this week goes</h2><div class="stk">${parts.map(b=>`<i style="--c:${b.c};flex:${st[b.id].pl}" title="${esc(b.n)}"></i>`).join('')}</div><div class="lg">${parts.map(b=>`<span style="--c:${b.c}">${esc(b.n)} ${Math.round(st[b.id].pl/tot*100)}%</span>`).join('')}</div></div><div class="sec"><div class="stats"><div class="st"><b>${hrs(tot)}</b><span>planned</span></div><div class="st"><b>${hrs(dn)}</b><span>done so far</span></div></div></div><div class="sec"><h2>Planned vs done</h2>${bucketRows(s0,s1)}</div><div class="sec"><h2>Your data</h2><p class="hint">Saved on this phone only, with no internet use. Android backs it up to your Google account; export a file for an extra copy.</p><div class="bk"><button class="sb" data-act="export">Export backup</button><button class="sb" data-act="import">Import backup</button><button class="sb" data-act="sample">Load sample data</button><button class="sb red" data-act="clear">Clear all data</button></div><p class="hint" id="bkmsg" style="margin-top:10px"></p></div>`;
+  return `<div class="sec"><h2>Where this week goes</h2><div class="stk">${parts.map(b=>`<i style="--c:${b.c};flex:${st[b.id].pl}" title="${esc(b.n)}"></i>`).join('')}</div><div class="lg">${parts.map(b=>`<span style="--c:${b.c}">${esc(b.n)} ${Math.round(st[b.id].pl/tot*100)}%</span>`).join('')}</div></div><div class="sec"><div class="stats"><div class="st"><b>${hrs(tot)}</b><span>planned</span></div><div class="st"><b>${hrs(dn)}</b><span>done so far</span></div></div></div><div class="sec"><h2>Planned vs done</h2>${bucketRows(s0,s1)}</div>${notifSec()}<div class="sec"><h2>Your data</h2><p class="hint">Saved on this phone only, with no internet use. Android backs it up to your Google account; export a file for an extra copy.</p><div class="bk"><button class="sb" data-act="export">Export backup</button><button class="sb" data-act="import">Import backup</button><button class="sb" data-act="sample">Load sample data</button><button class="sb red" data-act="clear">Clear all data</button></div><p class="hint" id="bkmsg" style="margin-top:10px"></p></div>`;
 }
 function vReview(){
   const s0=sunOf(ui.cur),days=[...Array(7)].map((_,i)=>add(s0,i)),ts=days.flatMap(dayTasks),due=ts.filter(isDue);
@@ -485,7 +489,7 @@ function taskSheet(id,def){
   <label>Starts<select id="f-o">${offs}</select></label>
   <label>Goal<select id="f-g"><option value="">No goal</option>${gs}</select></label>
   <label>Progress: <output id="f-po">${t.p}%</output><input type="range" id="f-p" min="0" max="100" step="10" value="${t.p}"></label>
-  <p class="err" id="f-err" hidden></p>${acts(id?'deltask':'')}</form>`);
+  <label class="inl"><input type="checkbox" id="f-m"${t.m?'':' checked'}> Remind me about this task</label><p class="err" id="f-err" hidden></p>${acts(id?'deltask':'')}</form>`);
 }
 function goalSheet(id){
   const g=id?S.goals.find(x=>x.id===id):{id:'',t:'',lvl:'s',b:'business',parent:''};
@@ -541,6 +545,7 @@ document.addEventListener('click',e=>{
   else if(a==='deltask'){const fid=$('#ft').dataset.id;S.tasks=S.tasks.filter(x=>x.id!==fid);save();close();render()}
   else if(a==='delgoal'){const fid=$('#fg').dataset.id;S.goals=S.goals.filter(x=>x.id!==fid);S.goals.forEach(x=>{if(x.parent===fid)x.parent=''});S.tasks.forEach(x=>{if(x.g===fid)x.g=''});save();close();render()}
   else if(a==='delbucket'){const fid=$('#fb').dataset.id;S.buckets=S.buckets.filter(x=>x.id!==fid);save();close();render()}
+  else if(a==='notifset'){if(HAS)Android.openNotifSettings()}
   else if(a==='export'){const j=JSON.stringify(S),nm='day-tracker-'+TODAY+'.json';if(HAS)Android.exportBackup(j,nm);else{const u=URL.createObjectURL(new Blob([j],{type:'application/json'})),l=document.createElement('a');l.href=u;l.download=nm;l.click();bkMsg('Backup downloaded.')}}
   else if(a==='import'){if(HAS)Android.importBackup();else{const i=document.createElement('input');i.type='file';i.accept='.json,application/json';i.onchange=()=>i.files[0]&&i.files[0].text().then(window.onImport);i.click()}}
   else if(a==='sample'||a==='clear'){if(el.dataset.arm){rs=11;S=seed(a==='sample');save();render();bkMsg(a==='sample'?'Sample data loaded. Use Clear all data when you are ready to start fresh.':'All data cleared. Your 10 buckets are ready.')}else{el.dataset.arm=1;el.textContent=a==='sample'?'Tap again: replaces your data':'Tap again to erase everything'}}
@@ -551,7 +556,7 @@ document.addEventListener('input',e=>{
 });
 document.addEventListener('submit',e=>{
   e.preventDefault();const f=e.target,id=f.dataset.id;
-  if(f.id==='ft'){const o={t:$('#f-t').value.trim()||'Untitled',b:(f.querySelector('[name=b]:checked')||{}).value||'work',date:$('#f-d').value||ui.cur,off:+$('#f-o').value,dur:+$('#f-u').value,p:+$('#f-p').value,g:$('#f-g').value};
+  if(f.id==='ft'){const o={t:$('#f-t').value.trim()||'Untitled',b:(f.querySelector('[name=b]:checked')||{}).value||'work',date:$('#f-d').value||ui.cur,off:+$('#f-o').value,dur:+$('#f-u').value,p:+$('#f-p').value,g:$('#f-g').value,m:!$('#f-m').checked};
     o.dur=Math.min(o.dur,960-o.off);const cl=clashOf(o.date,o.off,o.dur,id);if(cl){const fr=findFree(o.date,o.dur,o.off,id),w=wakeOf(o.date),er=$('#f-err');er.textContent=`Clashes with ${bk(cl.b).n.charAt(0)}: ${cl.t} (${t24(w+cl.off)}–${t24(w+cl.off+cl.dur)}).`+(fr!=null?` Start moved to the next free slot, ${t24(w+fr)}. Tap Save to confirm.`:' No free slot that long on this day.');er.hidden=false;if(fr!=null)$('#f-o').value=fr;return}if(id)Object.assign(S.tasks.find(x=>x.id===id),o);else S.tasks.push({id:'n'+Date.now(),...o})}
   else if(f.id==='fg'){const c=$('#g-c').value,tg=$('#g-g').value,o={t:$('#g-t').value.trim()||'Untitled goal',lvl:$('#g-l').value,parent:$('#g-p').value,b:(f.querySelector('[name=gb]:checked')||{}).value||'business'};
     const g=id?S.goals.find(x=>x.id===id):(S.goals.push({id:'g'+Date.now()}),S.goals[S.goals.length-1]);Object.assign(g,o);
@@ -562,6 +567,15 @@ document.addEventListener('submit',e=>{
     if($('#f-wd').checked)S.defWake=w}
   save();close();render();
 });
+function notifSec(){
+  const n=S.notif||{},off=HAS&&Android.notifAllowed&&!Android.notifAllowed();
+  const row=(k,l,h)=>`<label class="nt"><input type="checkbox" data-nt="${k}"${n[k]!==false?' checked':''}><span><b>${l}</b><small>${h}</small></span></label>`;
+  return `<div class="sec"><h2>Notifications</h2>${off?`<p class="err">Notifications are turned off for this app. <button class="sb" data-act="notifset">Turn on</button></p>`:''}${row('start','Task starting','When each task begins')}${row('check','Task check-in','When a task ends, with Done and Not yet buttons')}${row('weekly','Weekly review','Saturday, 1 hour before your day ends')}<p class="hint" style="margin-top:8px">To silence one task, untick "Remind me" in that task.</p></div>`;
+}
+window.reloadData=()=>{if(!HAS)return;try{const raw=Android.load();if(raw){S=clean(JSON.parse(raw));const ae=document.activeElement;if(sh.hidden&&!(ae&&/INPUT|TEXTAREA|SELECT/.test(ae.tagName))){const v=$('#v'),y=v.scrollTop;render();v.scrollTop=y}}}catch(e){}};
+window.openTab=(t,d)=>{close();if(t==='review'){ui.tab='review';ui.cur=TODAY}else{ui.tab='cal';ui.view='day';ui.cur=/^\d{4}-\d{2}-\d{2}$/.test(d)?d:TODAY;ui.scroll=true}render()};
+window.render=render;
+document.addEventListener('change',e=>{const k=e.target.dataset.nt;if(k){S.notif=S.notif||{};S.notif[k]=e.target.checked;save()}});
 function bkMsg(t){const m=document.getElementById('bkmsg');if(m)m.textContent=t}
 window.onImport=txt=>{try{S=clean(JSON.parse(txt));save();ui.tab='buckets';render();bkMsg('Backup imported: '+S.tasks.length+' tasks, '+S.goals.length+' goals.')}catch(e){bkMsg('That file is not a valid Day Tracker backup. Nothing was changed.')}};
 window.onExported=ok=>bkMsg(ok?'Backup saved.':'Backup was not saved.');
