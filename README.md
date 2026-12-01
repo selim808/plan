@@ -1,0 +1,29 @@
+# Day Tracker
+
+A personal Android app for planning your day around when you wake up, with strategic buckets and goals.
+
+- **Day / Week / Month / Year views.** H1–H16 are the 16 hours after your wake-up time, which you set per day.
+- **10 buckets in 3 groups:** IQ (Islam, Quran) · BWRS (Business, Work, Reading, Studying) · GPDF (Gym, People, Donia, Family).
+- **Goals:** strategic → tactical → operational, with progress rolling up from tasks.
+- **Available / planned / done funnel** and a planned-vs-done chart for each bucket in every view.
+- **Weekly review:** completion per day, slipped tasks, and reflection notes.
+- **Light, Reading (beige) and Dark themes.**
+
+## Your data
+Stored only on the phone, in one file in the app's private storage (`files/data.json`). The app has **no internet permission**.
+Android Auto Backup copies it to your Google account. **Buckets → Export backup** saves an extra copy as a file.
+
+## Install
+Download `dist/DayTracker-1.0.apk` on your phone, open it, and allow "install unknown apps" when asked.
+
+## Build
+Requires JDK 17+ and the Android SDK (platform 34, build-tools 34).
+```
+echo "sdk.dir=/path/to/android-sdk" > local.properties
+./gradlew assembleRelease
+```
+Release signing reads `keystore.properties` (not in git). Keep the same key for every update, or Android will refuse to install the update over the old version.
+
+## Code
+- `app/src/main/assets/index.html`: the whole UI and logic.
+- `app/src/main/java/com/personal/daytracker/MainActivity.java`: Android shell, file storage, backup export/import, back button, system bar colours.
