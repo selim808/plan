@@ -3,6 +3,8 @@ package com.personal.daytracker;
 import android.Manifest;
 import android.app.Activity;
 import android.app.NotificationManager;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
@@ -112,7 +114,16 @@ public class MainActivity extends Activity {
 
     /** A tapped notification says which screen to show. */
     private void openFrom(Intent i) {
-        if (i == null || i.getStringExtra("tab") == null) return;
+        if (i == null) return;
+        if (Intent.ACTION_SEND.equals(i.getAction())) {
+            // Text shared from Claude (or anywhere): the page previews any Day Tracker code in it.
+            CharSequence t = i.getCharSequenceExtra(Intent.EXTRA_TEXT);
+            i.setAction(Intent.ACTION_MAIN);
+            i.removeExtra(Intent.EXTRA_TEXT);
+            callJs("onShared", JSONObject.quote(t == null ? "" : t.toString()));
+            return;
+        }
+        if (i.getStringExtra("tab") == null) return;
         callJs("openTab", JSONObject.quote(i.getStringExtra("tab")) + "," + JSONObject.quote(String.valueOf(i.getStringExtra("date"))));
         i.removeExtra("tab");
     }
@@ -196,6 +207,36 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public boolean notifAllowed() {
             return getSystemService(NotificationManager.class).areNotificationsEnabled();
+        }
+
+        @JavascriptInterface
+        public void shareText(String text) {
+            runOnUiThread(() -> {
+                Intent i = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text);
+                try {
+                    startActivity(Intent.createChooser(i, "Send to Claude"));
+                } catch (Exception ignored) {
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void copyText(String text) {
+            runOnUiThread(() -> getSystemService(ClipboardManager.class)
+                    .setPrimaryClip(ClipData.newPlainText("Day Tracker", text)));
+        }
+
+        @JavascriptInterface
+        public void pasteFromClipboard() {
+            runOnUiThread(() -> {
+                String t = "";
+                ClipData c = getSystemService(ClipboardManager.class).getPrimaryClip();
+                if (c != null && c.getItemCount() > 0) {
+                    CharSequence cs = c.getItemAt(0).coerceToText(MainActivity.this);
+                    if (cs != null) t = cs.toString();
+                }
+                callJs("onShared", JSONObject.quote(t));
+            });
         }
 
         @JavascriptInterface

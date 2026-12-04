@@ -10,6 +10,18 @@ A personal Android app for planning your day around when you wake up, with strat
 - **Light, Reading (beige) and Dark themes.**
 - **Notifications:** task starting, task check-in (Done / Not yet buttons), and the Saturday weekly review. Each can be turned off in Buckets → Notifications, or per task with "Remind me".
 
+## Claude
+- **Send my week to Claude** (Buckets or Review tab) shares a text summary: buckets, goals with progress, this week's tasks, notes, and the task format Claude should reply with.
+- In Claude, tap **Share** on the reply and choose **Day Tracker** (or copy it and use **Add tasks from Claude → Paste**). The app previews every task with its bucket, moves clashes to the next free slot, and adds them when you tap **Add**.
+- **Copy Claude instructions** gives a Claude Project instruction text with your buckets, goals and the format.
+
+Format Claude replies with:
+```json
+{"daytracker":1,"tasks":[{"title":"Strength training","bucket":"G","date":"2026-12-06","hour":2,"dur":60,
+  "repeat":{"days":["Sun","Tue","Thu"],"until":"2026-12-31"},"goal":"Gym sessions"}]}
+```
+`bucket` is the bucket letter. The start is `hour` (H1–H16, optional `"half":true`) or `time` ("HH:MM"). `dur` is in minutes, in steps of 30. `repeat` and `goal` are optional.
+
 ## Your data
 Stored only on the phone, in one file in the app's private storage (`files/data.json`). The app has **no internet permission**; reminders are scheduled on the phone with Android alarms.
 Android Auto Backup copies it to your Google account. **Buckets → Export backup** saves an extra copy as a file.
