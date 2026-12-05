@@ -6,6 +6,7 @@ A personal Android app for planning your day around when you wake up, with strat
 - **10 buckets in 3 groups:** IQ (Islam, Quran) · BWRS (Business, Work, Reading, Studying) · GPDF (Gym, People, Donia, Family).
 - **Goals:** strategic → tactical → operational, with progress rolling up from tasks.
 - **Available / planned / done funnel** and a planned-vs-done chart for each bucket in every view.
+- **Repeating tasks:** every day, or on chosen weekdays, until a date (up to a year). Clashing days are skipped and listed. Edit or delete one task, or that task and all later ones in the series.
 - **Weekly review:** completion per day, slipped tasks, and reflection notes.
 - **Light, Reading (beige) and Dark themes.**
 - **Notifications:** task starting, task check-in (Done / Not yet buttons), and the Saturday weekly review. Each can be turned off in Buckets → Notifications, or per task with "Remind me".
