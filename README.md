@@ -12,15 +12,19 @@ A personal Android app for planning your day around when you wake up, with strat
 
 ## Claude
 - **Send my week to Claude** (Buckets or Review tab) shares a text summary: buckets, goals with progress, this week's tasks, notes, and the task format Claude should reply with.
-- In Claude, tap **Share** on the reply and choose **Day Tracker** (or copy it and use **Add tasks from Claude → Paste**). The app previews every task with its bucket, moves clashes to the next free slot, and adds them when you tap **Add**.
+- In Claude, tap **Share** on the reply and choose **Day Tracker** (or copy it and use **Add tasks from Claude → Paste**). The app previews every task with its bucket, moves clashes to the next free slot, and adds them along with any new goals when you tap **Add**.
 - **Copy Claude instructions** gives a Claude Project instruction text with your buckets, goals and the format.
 
-Format Claude replies with:
+Format Claude replies with (both lists are optional):
 ```json
-{"daytracker":1,"tasks":[{"title":"Strength training","bucket":"G","date":"2026-12-06","hour":2,"dur":60,
-  "repeat":{"days":["Sun","Tue","Thu"],"until":"2026-12-31"},"goal":"Gym sessions"}]}
+{"daytracker":1,
+ "goals":[{"ref":"g1","title":"Grow the store to $5k a month","level":"strategic","bucket":"B"},
+          {"ref":"g2","title":"List 20 products","level":"operational","parent":"g1","target":20,"current":0}],
+ "tasks":[{"title":"Product photos","bucket":"B","date":"2026-12-06","hour":10,"dur":120,"goal":"g2",
+           "repeat":{"days":["Sun","Tue"],"until":"2026-12-31"}}]}
 ```
-`bucket` is the bucket letter. The start is `hour` (H1–H16, optional `"half":true`) or `time` ("HH:MM"). `dur` is in minutes, in steps of 30. `repeat` and `goal` are optional.
+- **Goals:** `level` is strategic, tactical or operational. `parent` and a task's `goal` are a `ref` from the same reply or the exact title of an existing goal. A goal that already exists is reused, not duplicated.
+- **Tasks:** `bucket` is the bucket letter. The start is `hour` (H1–H16, optional `"half":true`) or `time` ("HH:MM"). `dur` is in minutes, in steps of 30.
 
 ## Your data
 Stored only on the phone, in one file in the app's private storage (`files/data.json`). The app has **no internet permission**; reminders are scheduled on the phone with Android alarms.

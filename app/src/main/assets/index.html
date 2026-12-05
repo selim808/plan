@@ -587,7 +587,7 @@ document.addEventListener('submit',e=>{
   else if(f.id==='fg'){const c=$('#g-c').value,tg=$('#g-g').value,o={t:$('#g-t').value.trim()||'Untitled goal',lvl:$('#g-l').value,parent:$('#g-p').value,b:(f.querySelector('[name=gb]:checked')||{}).value||'business'};
     const g=id?S.goals.find(x=>x.id===id):(S.goals.push({id:'g'+Date.now()}),S.goals[S.goals.length-1]);Object.assign(g,o);
     if(tg){g.tgt=+tg;g.cur=+c||0}else{delete g.tgt;delete g.cur}}
-  else if(f.id==='fc'){const nw=(PEND||[]).filter(x=>x.ok).map(x=>x.task);S.tasks.push(...nw);PEND=null;if(nw.length){ui.tab='cal';ui.view='week';ui.cur=nw[0].date}}
+  else if(f.id==='fc'){const P=PEND||{goals:[],tasks:[]},nw=P.tasks.filter(x=>x.ok).map(x=>x.task);S.goals.push(...P.goals);S.tasks.push(...nw);PEND=null;if(nw.length){ui.tab='cal';ui.view='week';ui.cur=nw[0].date}else if(P.goals.length){ui.tab='goals';P.goals.forEach(g=>{ui.ob[g.b]=true})}}
   else if(f.id==='fb'){const o={n:$('#b-n').value.trim()||'Bucket',c:$('#b-c').value};if(id)Object.assign(S.buckets.find(x=>x.id===id),o);else S.buckets.push({id:'b'+Date.now(),...o})}
   else if(f.id==='fw'){const[hh,mm]=($('#f-w').value||'05:30').split(':').map(Number),w=hh*60+mm,d=f.dataset.d;
     if($('#f-wr').checked){for(let x=d;x<=add(sunOf(d),6);x=add(x,1))S.wake[x]=w}else S.wake[d]=w;
@@ -616,19 +616,44 @@ function dayText(d){
 }
 function specText(){
   const d1=add(TODAY,1),d2=add(TODAY,14);
-  return `HOW TO ADD TASKS TO MY DAY TRACKER APP
-When I ask you to add or plan tasks, reply with ONE json code block in exactly this format. I then tap Share and choose Day Tracker.
+  return `HOW TO ADD GOALS AND TASKS TO MY DAY TRACKER APP
+When I ask you to add or plan goals or tasks, reply with ONE json code block in exactly this format. I then tap Share and choose Day Tracker.
 \`\`\`json
-{"daytracker":1,"tasks":[
- {"title":"Strength training","bucket":"G","date":"${d1}","hour":2,"dur":60},
- {"title":"Quran memorization","bucket":"Q","date":"${d1}","time":"05:30","dur":30,"repeat":{"days":["Sun","Mon","Tue","Wed","Thu","Fri","Sat"],"until":"${d2}"},"goal":"Memorize one page a day"}
-]}
+{"daytracker":1,
+ "goals":[
+  {"ref":"g1","title":"Grow the store to $5k a month","level":"strategic","bucket":"B"},
+  {"ref":"g2","title":"Launch the online store by March","level":"tactical","parent":"g1"},
+  {"ref":"g3","title":"List 20 products","level":"operational","parent":"g2","target":20,"current":0}
+ ],
+ "tasks":[
+  {"title":"Product photos","bucket":"B","date":"${d1}","hour":10,"dur":120,"goal":"g3"},
+  {"title":"Quran memorization","bucket":"Q","date":"${d1}","time":"05:30","dur":30,"repeat":{"days":["Sun","Mon","Tue","Wed","Thu","Fri","Sat"],"until":"${d2}"}}
+ ]}
 \`\`\`
 Rules:
-- bucket: one letter from my bucket list. Pick the bucket whose name fits the task best; ask me if it is unclear.
-- start: either "hour" (H1–H16 = the hours after I wake; add "half":true to start at :30) or "time" (24-hour clock).
-- dur: minutes, in steps of 30. date: YYYY-MM-DD. repeat (days + until) and goal (exact goal title) are optional.
+- "goals" and "tasks" are both optional: send only what I asked for.
+- Goals: level is strategic (yearly), tactical (quarter or month) or operational (weekly). parent is the "ref" of a goal in the same reply, or the exact title of one of my existing goals; a tactical goal sits under a strategic one, an operational goal under a tactical one. bucket can be left out when there is a parent. target and current are optional numbers; without them, progress comes from linked tasks. Never repeat a goal I already have: use its exact title as parent or goal instead.
+- Tasks: bucket is one letter from my bucket list; pick the one whose name fits best, and ask me if it is unclear. Start with "hour" (H1–H16 = the hours after I wake; add "half":true to start at :30) or "time" (24-hour clock). dur is minutes, in steps of 30. date is YYYY-MM-DD. repeat (days + until) is optional. goal is a "ref" from the same reply or the exact title of an existing goal.
 - My day is the 16 hours after I wake. Tasks must fit inside it and should not overlap my existing tasks.`;
+}
+const LVK={s:'s',strategic:'s',t:'t',tactical:'t',o:'o',operational:'o'};
+function planGoals(list){
+  const out=[],refs={};
+  const byTitle=v=>{v=String(v||'').trim().toLowerCase();if(!v)return null;const e=S.goals.find(g=>g.t.toLowerCase()===v);if(e)return e;const n=out.find(x=>x.ok&&x.goal.t.toLowerCase()===v);return n?n.goal:null};
+  list.forEach((r,i)=>{
+    if(!r||typeof r!=='object')return;
+    const title=String(r.title||r.t||'').trim().slice(0,200),lvl=LVK[String(r.level||r.lvl||'').trim().toLowerCase()],ref=String(r.ref||'').trim();
+    const ex=title?S.goals.find(g=>g.t.toLowerCase()===title.toLowerCase()):null;
+    if(ex){if(ref)refs[ref]=ex;out.push({title,ok:false,exists:true,goal:ex,b:bk(ex.b),note:'You already have this goal; tasks will link to it'});return}
+    const pk=r.parent!=null?String(r.parent).trim():'',parent=pk?(refs[pk]||byTitle(pk)):null;
+    const b=bucketFor(r.bucket)||(parent?S.buckets.find(x=>x.id===parent.b):null);
+    if(!title||!lvl||!b){out.push({title,ok:false,b,note:!title?'Missing title':!lvl?'Missing level (strategic, tactical or operational)':`Unknown bucket "${String(r.bucket||'')}"`});return}
+    const g={id:'cg'+Date.now().toString(36)+'-'+i,t:title,lvl,b:b.id,parent:parent?parent.id:''};
+    const tg=Number(r.target);if(tg>0){g.tgt=Math.min(1e6,Math.round(tg));g.cur=Math.min(g.tgt,Math.max(0,Math.round(Number(r.current)||0)))}
+    let note='';if(pk&&!parent)note='Parent goal not found, so added at the top level';else if(parent&&'sto'.indexOf(parent.lvl)>='sto'.indexOf(lvl))note='Note: its parent is not a higher level';
+    if(ref)refs[ref]=g;out.push({title,ok:true,b,goal:g,parent,note});
+  });
+  return {out,refs};
 }
 function claudeSummary(){
   const s0=sunOf(ui.cur),s6=add(s0,6),st=bstats(s0,s6),tot=Object.values(st).reduce((a,x)=>a+x.pl,0),dn=Object.values(st).reduce((a,x)=>a+x.dn,0);
@@ -661,11 +686,12 @@ function parseClaude(text){
   let s=String(text||'');const f=s.match(/```(?:json)?\s*([\s\S]*?)```/);if(f&&f[1].includes('daytracker'))s=f[1];
   const i=s.indexOf('{'),j=s.lastIndexOf('}');if(i<0||j<i)throw new Error('No Day Tracker code found. Ask Claude to reply with the json code block.');
   let d;try{d=JSON.parse(s.slice(i,j+1))}catch(e){throw new Error('The code could not be read. Ask Claude to send it again as one json code block.')}
-  if(!d||!Array.isArray(d.tasks))throw new Error('No tasks found in that code.');
-  return d.tasks.slice(0,200);
+  const gl=Array.isArray(d&&d.goals)?d.goals.slice(0,100):[],tl=Array.isArray(d&&d.tasks)?d.tasks.slice(0,200):[];
+  if(!gl.length&&!tl.length)throw new Error('No goals or tasks found in that code.');
+  return {goals:gl,tasks:tl};
 }
 function bucketFor(v){v=String(v||'').trim().toLowerCase();if(!v)return null;return S.buckets.find(b=>b.n.toLowerCase()===v||b.id===v)||S.buckets.find(b=>b.n.charAt(0).toLowerCase()===v)||S.buckets.find(b=>b.n.toLowerCase().startsWith(v))||null}
-function planFromClaude(list){
+function planFromClaude(list,refs,newGoals){
   const out=[],tmp=[],isDay=v=>/^\d{4}-\d{2}-\d{2}$/.test(v||'');
   const clash=(d,off,dur)=>[...S.tasks,...tmp].find(x=>x.date===d&&x.off<off+dur&&off<x.off+x.dur);
   const free=(d,dur,from)=>{for(let o=from;o+dur<=960;o+=30)if(!clash(d,o,dur))return o;return null};
@@ -673,7 +699,7 @@ function planFromClaude(list){
     if(!r||typeof r!=='object')return;
     const title=String(r.title||r.t||'').trim().slice(0,200),b=bucketFor(r.bucket);
     const dur=Math.min(960,Math.max(30,Math.round((Number(r.dur)||60)/30)*30));
-    const goal=r.goal?S.goals.find(g=>g.t.toLowerCase()===String(r.goal).trim().toLowerCase()):null;
+    const gk=r.goal!=null?String(r.goal).trim():'',gl=gk.toLowerCase(),goal=gk?((refs&&refs[gk])||S.goals.find(g=>g.t.toLowerCase()===gl)||(newGoals||[]).find(g=>g.t.toLowerCase()===gl)||null):null;
     const d0=isDay(r.date)?r.date:null;let dates=[];
     if(d0){if(r.repeat&&isDay(r.repeat.until)){const days=(Array.isArray(r.repeat.days)?r.repeat.days:DN).map(x=>DN.findIndex(y=>y.toLowerCase()===String(x).slice(0,3).toLowerCase())).filter(x=>x>=0);for(let x=d0,k=0;x<=r.repeat.until&&k<120;x=add(x,1),k++)if(days.includes(parse(x).getDay()))dates.push(x)}else dates=[d0]}
     const base={title,b,goal,dur};
@@ -698,11 +724,12 @@ function pasteSheet(){open(`<form id="fp"><h2>Add tasks from Claude</h2><p class
 window.onShared=text=>{
   if(!String(text||'').trim()){pasteSheet();return}
   try{
-    const plan=planFromClaude(parseClaude(text)),ok=plan.filter(x=>x.ok).length;PEND=plan;
-    open(`<form id="fc"><h2>Add from Claude</h2><p class="hint">${ok} of ${plan.length} task${plan.length===1?'':'s'} ready to add.</p><div class="cl">${plan.map(x=>{const b=x.b||{c:'#888',n:'?'};return `<div class="cr${x.ok?'':' no'}" style="--c:${b.c}"><i>${esc(L1(b))}</i><div><b>${esc(x.title||'Untitled')}</b><small>${x.date?DAY[parse(x.date).getDay()]+' '+short(x.date):'No date'}${x.off!=null?` · H${Math.floor(x.off/60)+1} · ${t24(wakeOf(x.date)+x.off)}–${t24(wakeOf(x.date)+x.off+x.dur)}`:''}${x.goal?' · '+esc(x.goal.t):''}</small>${x.note?`<small class="${x.ok?'':'bad'}">${esc(x.note)}</small>`:''}</div></div>`}).join('')}</div><div class="acts"><span></span><button type="button" class="ghost" data-act="close">Cancel</button><button class="pri"${ok?'':' disabled'}>Add ${ok}</button></div></form>`);
+    const d=parseClaude(text),pg=planGoals(d.goals),ng=pg.out.filter(x=>x.ok).map(x=>x.goal),plan=planFromClaude(d.tasks,pg.refs,ng),ok=plan.filter(x=>x.ok).length,gok=ng.length;PEND={goals:ng,tasks:plan};
+    const grows=pg.out.map(x=>{const b=x.b||{c:'#888',n:'?'};return `<div class="cr${x.ok?'':' no'}" style="--c:${b.c}"><i>${esc(L1(b))}</i><div><b>${esc(x.title||'Untitled goal')}</b><small>${x.goal?LV[x.goal.lvl]+' goal':'Goal'}${x.parent?' · under '+esc(x.parent.t):''}${x.goal&&x.goal.tgt?` · ${x.goal.cur} of ${x.goal.tgt}`:''}</small>${x.note?`<small class="${x.ok||x.exists?'':'bad'}">${esc(x.note)}</small>`:''}</div></div>`}).join('');
+    open(`<form id="fc"><h2>Add from Claude</h2><p class="hint">${[gok?`${gok} new goal${gok===1?'':'s'}`:'',plan.length?`${ok} of ${plan.length} task${plan.length===1?'':'s'}`:''].filter(Boolean).join(' and ')||'Nothing'} ready to add.</p><div class="cl">${grows}${plan.map(x=>{const b=x.b||{c:'#888',n:'?'};return `<div class="cr${x.ok?'':' no'}" style="--c:${b.c}"><i>${esc(L1(b))}</i><div><b>${esc(x.title||'Untitled')}</b><small>${x.date?DAY[parse(x.date).getDay()]+' '+short(x.date):'No date'}${x.off!=null?` · H${Math.floor(x.off/60)+1} · ${t24(wakeOf(x.date)+x.off)}–${t24(wakeOf(x.date)+x.off+x.dur)}`:''}${x.goal?' · '+esc(x.goal.t):''}</small>${x.note?`<small class="${x.ok?'':'bad'}">${esc(x.note)}</small>`:''}</div></div>`}).join('')}</div><div class="acts"><span></span><button type="button" class="ghost" data-act="close">Cancel</button><button class="pri"${ok+gok?'':' disabled'}>Add ${ok+gok}</button></div></form>`);
   }catch(e){open(`<div><h2>Add from Claude</h2><p class="err">${esc(e.message)}</p><div class="acts"><button type="button" class="sb" data-act="fromclaude">Paste instead</button><span></span><button type="button" class="ghost" data-act="close">Close</button></div></div>`)}
 };
-function claudeSec(){return `<div class="sec"><h2>Claude</h2><p class="hint">Send Claude your week and goals, and add the tasks it suggests with one tap.</p><div class="bk"><button class="sb" data-act="toclaude">Send my week to Claude</button><button class="sb" data-act="fromclaude">Add tasks from Claude</button><button class="sb" data-act="cinstr">Copy Claude instructions</button></div><p class="hint" id="clmsg" style="margin-top:10px"></p></div>`}
+function claudeSec(){return `<div class="sec"><h2>Claude</h2><p class="hint">Send Claude your week and goals, and add the goals and tasks it suggests with one tap.</p><div class="bk"><button class="sb" data-act="toclaude">Send my week to Claude</button><button class="sb" data-act="fromclaude">Add tasks from Claude</button><button class="sb" data-act="cinstr">Copy Claude instructions</button></div><p class="hint" id="clmsg" style="margin-top:10px"></p></div>`}
 
 function notifSec(){
   const n=S.notif||{},off=HAS&&Android.notifAllowed&&!Android.notifAllowed();
